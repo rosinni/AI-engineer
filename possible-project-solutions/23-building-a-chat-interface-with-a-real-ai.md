@@ -1,223 +1,217 @@
-# Building a Chat Interface with a Real AI
+# Habla con la Máquina: cómo resolver el proyecto paso a paso
 
-A lo largo de esta guía aprenderás a conectar un frontend en **React/Next.js** directamente a la API de Groq usando `fetch`, enviando el historial completo en cada turno para mantener el contexto, manejando esperas y errores reales con `async/await`, midiendo el consumo de tokens (`usage`) y persistiendo la sesión en `localStorage`.
+Un chat que conversa con un modelo de lenguaje real a través de la API de Groq. Pero el chat es la excusa. Lo que de verdad practicas es **seguir el recorrido de un dato** desde que el usuario escribe hasta que queda guardado, y **dirigir a la IA** para que lo construya por ti.
 
-Tu meta: no solo hacer que el chat funcione, sino entender cómo viajan los datos, cuánto cuesta cada interacción y cómo diseñar una interfaz confiable que no pierda el hilo cuando el usuario recarga la página.
+Ya conoces dos herramientas que vas a usar aquí:
 
-Dividiremos el reto en 5 fases incrementales, asegurando validaciones constantes (pequeñas victorias de dopamina) antes de pasar a la siguiente etapa.
+- **SDD (Spec-Driven Development):** primero la especificación, después el código.
+- **Context engineering:** darle a la IA el contexto justo en cada momento, ni más ni menos.
 
-**[Fase 1: Conexión]** ➔ **[Fase 2: Layout Base]** ➔ **[Fase 3: Flujo Asíncrono]** ➔ **[Fase 4: Métricas]** ➔ **[Fase 5: Persistencia]**
+Este proyecto es donde esas dos ideas se encuentran con el flujo de datos del módulo: estado, servidor y navegador, sesión, promesas y APIs.
 
-## 🚀 Paso a Paso Guiado
+> **La regla del proyecto:** no abras la IA hasta tener clara tu spec. Y nunca le pidas "hazlo todo". Pídele una cosa a la vez, con el contexto que esa cosa necesita.
 
-### Fase 1: Credenciales y Aislamiento de la API
+## Antes de empezar: dos detalles del enunciado
 
-**Objetivo cognitivo:** Validar el canal de comunicación cliente-servidor sin la interferencia del estado de React.
+Léelos bien porque pueden hacerte perder tiempo.
 
-#### Creación de Credenciales
+**1. El modelo.** El brief menciona `qwen/qwen3.6-27b`, pero una de las tareas habla de "Llama 3". Si las dos instrucciones no coinciden, no adivines: entra a tu consola de Groq, mira qué modelos tienes disponibles en el plan gratuito, elige uno y **anótalo en tu spec**. Los nombres de modelos cambian con frecuencia, y esa es una buena razón para que el modelo sea un valor que se configura en un solo lugar y no repetido por todo el código.
 
-1. Regístrate en [console.groq.com](https://console.groq.com).
-2. Ve a la sección **API Keys** y genera un token nuevo.
+**2. La clave.** El proyecto te pide guardarla como `NEXT_PUBLIC_GROQ_API_KEY`. Ese prefijo hace que la clave viaje al navegador, y eso significa que **cualquiera que abra las herramientas del navegador puede verla**. Para este prototipo es lo que pide el ejercicio, pero hazte la pregunta de la sección 2 del módulo: *¿esto es secreto?* Si la respuesta es sí, su lugar es la cocina (el servidor). Al final del artículo verás cómo mejorarlo.
 
-#### Configuración del Entorno
 
-Crea el archivo `.env.local` en la raíz del proyecto y declara la clave con el prefijo de Next.js:
+## Paso 1: Escribe la spec
 
-```env
-NEXT_PUBLIC_GROQ_API_KEY=tu_api_key_aquí
-```
+**Qué haces:** antes de pedirle nada a la IA, creas un archivo `spec.md` y respondes las seis preguntas de la checklist del AI Engineer, aplicadas a este proyecto.
 
-#### Prueba de Concepto (Smoke Test)
+**Qué debe contener tu spec:**
 
-Antes de escribir React, realiza una petición directa usando `fetch` en la consola del navegador o en un script temporal para confirmar el acceso a la API:
+- **Los datos de la aplicación.** Piensa en la lista de mensajes, el texto que el usuario está escribiendo, si estamos esperando una respuesta, si hubo un error, los tokens acumulados y las métricas de la última respuesta.
+- **De dónde viene cada dato.** Los mensajes los produce el usuario y la IA. Los tokens y las métricas vienen de la respuesta de la API.
+- **Dónde se ejecuta cada cosa.** En este proyecto, la llamada a la API sale desde el navegador.
+- **Qué ve el usuario en cada estado.** Cargando, con datos y con error. Escríbelos los tres.
+- **Qué debe sobrevivir a una recarga.** La conversación sí. ¿Y los tokens acumulados? Decide tú, pero decídelo ahora.
+- **Criterios de aceptación.** Copia los criterios de evaluación del README como lista de comprobación.
 
-```javascript
-fetch("https://api.groq.com/openai/v1/chat/completions", {
-  method: "POST",
-  headers: {
-    "Authorization": `Bearer ${process.env.NEXT_PUBLIC_GROQ_API_KEY}`,
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    model: "qwen/qwen3.6-27b",
-    messages: [{ role: "user", content: "Hola" }]
-  })
-})
-  .then(res => res.json())
-  .then(console.log);
-```
+**Cómo verificar que está bien:** alguien que no conozca el proyecto debería poder leer tu spec y entender qué se construye sin hacerte preguntas.
 
-**Hito de validación:** Verifica en la consola que el status sea `200` y que el JSON devuelva las claves `choices` y `usage`.
+**Por qué importa:** esta spec es el contexto que le vas a dar a la IA en todos los pasos siguientes. Si es vaga, todo lo que salga de ahí será vago.
 
-### Fase 2: Andamiaje de la Interfaz (v0.dev)
 
-**Objetivo cognitivo:** Externalizar la carga de diseño visual para focalizar la energía neuro-ejecutiva en la arquitectura de datos.
+## Paso 2: Dibuja el viaje del dato
 
-#### Generación con v0.dev
+**Qué haces:** con Excalidraw (ya lo conoces) dibujas el recorrido completo de un mensaje:
 
-1. Ingresa a [v0.dev](https://v0.dev).
-2. Introduce el siguiente prompt:
+1. El usuario escribe y envía.
+2. El mensaje se agrega a la lista de mensajes.
+3. Se hace la petición a la API enviando **toda la conversación**, no solo el último mensaje.
+4. La promesa queda pendiente y se muestra "pensando…".
+5. Llega la respuesta (o un error).
+6. Se agrega la respuesta a la conversación, se actualizan los tokens y las métricas.
+7. Se guarda todo en el almacenamiento del navegador.
 
-   > "Una interfaz de chat moderna en React/Tailwind con un área principal de mensajes, un input con botón de envío, y una barra lateral derecha para mostrar estadísticas de tokens (prompt, completion, total) y métricas de rendimiento."
+**Cómo verificar:** señala con el dedo en tu dibujo dónde ocurre cada estado de la promesa (pendiente, cumplida, rechazada). Si hay un lugar donde no sabes qué pasa, ahí te falta spec.
 
-#### Integración al Proyecto
+**Por qué el punto 3 es el más importante:** la API no recuerda nada. Cada petición empieza de cero, así que **tú** eres quien le recuerda la conversación entera en cada turno. Es la amnesia del servidor (sección 3 del módulo) en acción, y tiene una consecuencia que verás en el Paso 7.
 
-Exporta los componentes generados a la estructura del proyecto Next.js (`/components` o `page.tsx`).
 
-#### Definición de Estados Principales
+## Paso 3: Decide dónde vive el estado
 
-En el componente principal, declara las variables de estado reactivas:
+**Qué haces:** respondes una sola pregunta: *¿necesito estado global?*
 
-```typescript
-const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
-const [input, setInput] = useState('');
-```
+Aplica la regla de la pizarra: solo va a la pizarra lo que **varias partes distintas** necesitan. En este proyecto, toda la información vive en una sola pantalla. Con que el componente principal guarde el estado y se lo pase a sus hijos es suficiente.
 
-### Fase 3: Gestión del Flujo Asíncrono y Estado Stateless
+**La decisión correcta aquí es no usar Context API.** Saber cuándo *no* usar una herramienta es parte del trabajo de un AI Engineer. Si tu IA te propone Context "por si acaso", pregúntale qué problema concreto resuelve. Si no lo tiene, no lo necesitas.
 
-**Objetivo cognitivo:** Asimilar la naturaleza *stateless* de la API enviando el historial completo en cada llamada.
+**Cómo verificar:** escribe en una línea por qué tu decisión es correcta. Si no puedes, vuelve a la regla.
 
-#### Control de Interacción y Carga
+## Paso 4: Conoce la API antes de construir nada
 
-Crea el estado de carga y el estado de errores:
+**Qué haces:** antes de tocar la interfaz, haces una llamada de prueba, sola, sin pantalla. El objetivo es **leer el menú** del servicio antes de pedir la comida.
 
-```typescript
-const [isLoading, setIsLoading] = useState(false);
-const [error, setError] = useState<string | null>(null);
-```
+Quieres ver con tus propios ojos tres cosas:
 
-#### Implementación de la Función de Envío
+1. **Qué pasa cuando te identificas mal.** Cambia un carácter de la clave y mira el error. Debería ser un `401`. Es tu pulsera inválida.
+2. **Cómo es una respuesta exitosa.** Abre la respuesta completa y recórrela. ¿Dónde está el texto de la IA? ¿Dónde está el objeto de consumo?
+3. **Qué campos trae el consumo.** Mira cuáles hay: tokens de entrada, tokens de salida, total y quizás tiempos. De ahí saldrás tu métrica adicional.
 
-Construye el manejador del envío (`handleSubmit`):
+**Dos cosas que debes mirar con atención:**
 
-1. Bloquea la interfaz activando `isLoading(true)`.
-2. Agrega inmediatamente el mensaje del usuario al estado `messages`.
-3. Prepara el payload enviando todo el arreglo del historial más el nuevo mensaje.
+- Si el modelo que elegiste es de razonamiento, la respuesta puede traer su "pensamiento" mezclado con el texto final. Decide ahora qué vas a mostrar al usuario.
+- Fíjate en el tamaño de la respuesta. Va a ser tu "contrato": todo lo que pidas después a la IA se apoya en esta forma.
 
-#### Manejo Riguroso de Errores con `async/await`
+**Cómo verificar:** guarda un ejemplo de respuesta real en tu proyecto. Será el contexto perfecto para los pasos siguientes: en vez de describirle la respuesta a la IA, se la muestras.
 
-```typescript
-try {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${process.env.NEXT_PUBLIC_GROQ_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: "qwen/qwen3.6-27b",
-      messages: updatedHistory
-    })
-  });
-
-  if (!res.ok) throw new Error(`Error en la API: ${res.statusText}`);
-
-  const data = await res.json();
 
-  // Agregar respuesta de la IA al estado
-} catch (err: any) {
-  setError(err.message);
-} finally {
-  setIsLoading(false);
-}
-```
-
-**Hito de validación:** Envía múltiples mensajes continuos y verifica que el modelo mantenga el contexto de la conversación.
-
-### Fase 4: Telemetría y Acumulación de Métricas
-
-**Objetivo cognitivo:** Conectar los datos devueltos en la propiedad `usage` con la interfaz del usuario.
-
-#### Estado del Contador de Tokens
-
-Define un estado para rastrear las métricas acumuladas:
-
-```typescript
-const [metrics, setMetrics] = useState({
-  promptTokens: 0,
-  completionTokens: 0,
-  totalTokens: 0,
-  lastResponseTime: 0,
-  model: ''
-});
-```
-
-#### Extracción y Acumulación de Datos
-
-1. Mide el tiempo transcurrido registrando `performance.now()` antes y después del `fetch`.
-2. Al recibir la respuesta exitosa, actualiza las métricas sumando los valores nuevos a los anteriores:
-
-```typescript
-const { prompt_tokens, completion_tokens, total_tokens } = data.usage;
-
-setMetrics(prev => ({
-  promptTokens: prev.promptTokens + prompt_tokens,
-  completionTokens: prev.completionTokens + completion_tokens,
-  totalTokens: prev.totalTokens + total_tokens,
-  lastResponseTime: responseTimeInMs,
-  model: data.model
-}));
-```
-
-#### Renderizado en la Barra Lateral
-
-Conecta los valores de `metrics` a las tarjetas o indicadores visuales diseñados en la Fase 2.
-
-### Fase 5: Persistencia del Estado e Higiene de Sesión
-
-**Objetivo cognitivo:** Garantizar la continuidad de la experiencia mediante el ciclo de vida de React y el almacenamiento local.
-
-#### Lectura Inicial (useEffect de Montaje)
-
-Recupera los mensajes guardados al cargar el componente:
-
-```typescript
-useEffect(() => {
-  const savedMessages = localStorage.getItem('chat_history');
-  if (savedMessages) setMessages(JSON.parse(savedMessages));
-}, []);
-```
-
-#### Escritura Automática
-
-Sincroniza los cambios del historial con `localStorage`:
-
-```typescript
-useEffect(() => {
-  if (messages.length > 0) {
-    localStorage.setItem('chat_history', JSON.stringify(messages));
-  }
-}, [messages]);
-```
-
-#### Reinicio Manual de Sesión
-
-Crea una función para el botón **“Borrar conversación”**:
-
-```typescript
-const handleClear = () => {
-  localStorage.removeItem('chat_history');
-  setMessages([]);
-  setMetrics({
-    promptTokens: 0,
-    completionTokens: 0,
-    totalTokens: 0,
-    lastResponseTime: 0,
-    model: ''
-  });
-};
-```
-
-**Hito de validación:** Recarga la página con `F5` después de enviar varios mensajes y verifica que el historial permanezca intacto.
-
-## 📋 Lista de Verificación Final del Alumno
-
-- [ ] ¿El archivo `.env.local` guarda la clave sin subirla al repositorio?
-- [ ] ¿Se utiliza `fetch` nativo sin librerías externas ni SDKs de Groq?
-- [ ] ¿El payload incluye el historial completo (`messages`) en cada llamada?
-- [ ] ¿Se muestra visualmente el indicador de estado **“pensando...”** durante la llamada?
-- [ ] ¿Los errores devuelven un mensaje visible y amigable en lugar de romper la app?
-- [ ] ¿La suma de `prompt_tokens`, `completion_tokens` y `total_tokens` se acumula correctamente a lo largo de toda la sesión?
-- [ ] ¿Se muestra al menos una métrica adicional (tiempo de respuesta o modelo)?
-- [ ] ¿La conversación sobrevive a la recarga del navegador?
-- [ ] ¿El botón **“Borrar conversación”** limpia el estado y el `localStorage`?
+## Paso 5: Diseña la interfaz con datos de mentira
+
+**Qué haces:** usas v0 para generar la pantalla, pero **solo la apariencia**.
+
+**Cómo se lo pides a la IA:**
+
+> "Crea una interfaz de chat con un historial de mensajes (usuario y IA visualmente distintos), un campo de texto con botón de enviar, un botón 'Borrar conversación' y un panel lateral con: tokens de prompt acumulados, tokens de completado acumulados, total y una métrica adicional. Usa datos de ejemplo escritos a mano. No conectes ninguna API ni agregues lógica."
+
+**Por qué separar apariencia y comportamiento:** es context engineering. Una IA que diseña y a la vez conecta datos mezcla responsabilidades, y luego no sabes cuál de las dos está fallando. Con datos falsos, si algo se ve mal es un problema de diseño; cuando conectes lo real, si algo falla es un problema de datos.
+
+**Cómo verificar:** ¿puedes ver los tres estados (cargando, datos, error)? Si la pantalla solo tiene uno, pídele a la IA que muestre los otros dos con datos de ejemplo.
+
+
+## Paso 6: Conecta en incrementos pequeños
+
+Esta es la parte donde más te tienta pedir todo de una vez. No lo hagas. Cada incremento es **un prompt corto**, con tu spec y, cuando haga falta, la respuesta de ejemplo del Paso 4 como contexto. Y cada uno termina con una verificación antes de pasar al siguiente.
+
+### 6.1 Enviar un mensaje y mostrar la respuesta
+
+> "Con la spec adjunta: cuando el usuario envíe un mensaje, agrégalo a la lista, llama a la API con toda la conversación y agrega la respuesta. Aquí está un ejemplo de respuesta real."
+
+**Verifica:** envías "hola" y aparece la respuesta. Envías una segunda pregunta que dependa de la primera ("¿y de qué te estaba hablando?") y la IA lo recuerda. Si no lo recuerda, no estás enviando el historial completo.
+
+### 6.2 El estado de espera
+
+> "Mientras llega la respuesta, muestra 'pensando…' y deshabilita el botón de enviar."
+
+**Verifica:** el indicador aparece y desaparece. Intenta enviar dos mensajes seguidos muy rápido. ¿Qué pasa? Un buen diseño no deja que eso rompa la conversación.
+
+### 6.3 Los errores
+
+> "Si la API responde con error, muestra un mensaje claro para el usuario, sin detalles técnicos, y deja que pueda volver a intentar."
+
+**Verifica con tres pruebas:** una clave incorrecta, el internet apagado y un mensaje vacío. En los tres casos el usuario debe ver algo comprensible. Si ve una pantalla en blanco o un código raro, falta tratar ese caso.
+
+### 6.4 Tokens acumulados
+
+> "Después de cada respuesta, suma los tokens de prompt, los de completado y el total al acumulado de la sesión y muéstralos en el panel."
+
+**Verifica:** haz tres preguntas y anota los números a mano. El panel debe coincidir con tu suma. **No confíes en que "se ve bien": comprueba la aritmética.**
+
+### 6.5 La métrica adicional
+
+> "Muestra además [la métrica que elegiste] de la última respuesta."
+
+**Verifica:** que cambie con cada respuesta y no se quede con el valor de la primera.
+
+### 6.6 Persistencia
+
+> "Guarda la conversación en el almacenamiento del navegador y cárgala al abrir la página."
+
+**Verifica:** conversas, recargas la página, la conversación sigue ahí. Y ahora la prueba difícil: recarga **varias veces seguidas**. Si en algún momento la conversación desaparece, mira la sección de errores comunes más abajo.
+
+### 6.7 Borrar la conversación
+
+> "Un botón que vacíe los mensajes y limpie el almacenamiento."
+
+**Verifica:** borras, recargas, y todo sigue vacío.
+
+---
+
+## Paso 7: Lo que el panel te enseña
+
+Cuando termines, haz esta prueba: envía 5 mensajes cortos y mira cómo evolucionan los **tokens de prompt**.
+
+Verás que crecen en cada turno, incluso si tus mensajes son siempre igual de cortos. La razón es que en cada petición reenvías la conversación completa, así que cada turno cuesta más que el anterior. **El consumo no crece en línea recta: se acelera.**
+
+Esto es lo que el cliente quería ver con este prototipo, y es una lección real de producto: en una aplicación con IA, el costo de una conversación larga no es la suma de sus mensajes. Piensa qué harías al respecto (resumir la conversación vieja, limitar el historial) y anótalo como mejora futura.
+
+---
+
+## Errores comunes (y cómo detectarlos)
+
+**La conversación desaparece al recargar.** Casi siempre es un problema de orden. Si el código que *guarda* se ejecuta antes que el que *carga*, guarda una lista vacía encima de tu conversación. La pregunta correcta es: *¿qué pasa primero al abrir la página?* Cargar siempre va antes que guardar.
+
+**La IA no recuerda lo que dijiste antes.** Estás enviando solo el último mensaje. Recuerda: el servidor tiene amnesia.
+
+**Los números del panel no coinciden con los tuyos.** Probablemente está reemplazando el valor en vez de sumarlo, o sumando dos veces. Repite la prueba manual del paso 6.4.
+
+**Todo funciona, pero la pantalla se rompe sin internet.** Falta el tercer estado de la promesa. Vuelve al paso 6.3.
+
+**La IA añadió cosas que no pediste.** Una librería extra, un estado global, un SDK. El enunciado dice explícitamente que la llamada debe hacerse con `fetch`, sin librerías. Revisa lo que genera la IA contra tu spec.
+
+---
+
+## Paso 8: Revisa con la rúbrica
+
+Los criterios de evaluación del README son tu lista de revisión. Para cada uno, señala **dónde** del código se cumple y **cómo lo probaste**.
+
+| Criterio | ¿Dónde se cumple? | ¿Cómo lo probé? |
+|---|---|---|
+| Llamada con identificación y tipo de contenido en cada petición | | |
+| Se envía el historial completo en cada llamada | | |
+| Estado de carga mientras se espera | | |
+| Errores mostrados de forma comprensible | | |
+| Estado para mensajes, carga y métricas | | |
+| Historial cargado y sincronizado con el almacenamiento | | |
+| Tokens acumulados correctamente | | |
+| La conversación sobrevive a la recarga y se puede borrar | | |
+| Al menos una métrica adicional visible | | |
+
+Si no puedes llenar una fila, ese es tu próximo paso.
+
+
+## Mejora opcional: poner la clave en la cocina
+
+Cuando tu prototipo funcione, hay una pregunta pendiente: *¿y si la clave no estuviera en el navegador?*
+
+La arquitectura sería esta:
+
+1. El navegador no llama a Groq directamente. Le pide la respuesta a **tu propio servidor** (un Route Handler de Next.js).
+2. El servidor tiene la clave guardada como variable **sin** el prefijo público, y es quien llama a Groq.
+3. El servidor devuelve al navegador solo lo que necesita: el texto, los tokens y las métricas.
+
+El flujo del dato cambia, pero el resultado visible es el mismo. Es un buen ejercicio para pensar en lo que cambia (la clave deja de ser visible) y en lo que no (el estado, las promesas y la persistencia siguen igual).
+
+**Cómo se lo pides a la IA:**
+
+> "Mueve la llamada a Groq a un Route Handler. La clave debe quedar solo en el servidor. El navegador envía el historial al Route Handler y recibe el texto de la respuesta y los datos de consumo."
+
+Después, revisa en las herramientas del navegador que la clave ya no aparezca por ningún lado.
+
+
+## Para llevarte
+
+- **Spec primero:** una buena spec es el mejor contexto que puedes darle a la IA.
+- **Una cosa a la vez:** apariencia, luego datos; un incremento, una verificación.
+- **Conoce la API antes de usarla:** léela con una llamada de prueba, y guarda una respuesta real como contexto.
+- **Saber qué no usar:** no todo proyecto necesita estado global.
+- **Verifica tú, no la IA:** la aritmética de los tokens, el comportamiento sin internet y la recarga se prueban a mano.
+- **El servidor tiene amnesia:** por eso reenvías todo, y por eso el consumo se acelera.
+- **Lo secreto va en la cocina:** una clave en el navegador deja de ser secreta.
