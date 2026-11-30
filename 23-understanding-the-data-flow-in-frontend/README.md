@@ -1,7 +1,5 @@
 # Comprender el flujo de datos en el frontend
 
-## Por qué este módulo importa para un AI Engineer
-
 Cuando trabajas con IA para construir una aplicación, tú no tienes que escribir cada línea. Tu trabajo es **decidir cómo se mueve la información** y **explicárselo bien a la IA**: de dónde viene un dato, quién lo guarda, quién lo puede ver y cuándo se actualiza. Si no entiendes ese recorrido, la IA te devolverá código que "funciona" pero que mezcla responsabilidades, pierde datos o se rompe al crecer. Si lo entiendes, puedes pedir lo correcto y revisar lo que te entregan.
 
 Este módulo tiene cinco piezas. Cada una responde a una pregunta:
