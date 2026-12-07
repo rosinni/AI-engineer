@@ -13,22 +13,6 @@ Una **skill (habilidad de agente)** es un paquete reutilizable que le enseña al
 - **No es una spec.** La spec dice *qué* construir; la skill dice *cómo trabajar* en tareas recurrentes.
 
 
-```text
-TAREA REPETIDA
-      ↓
-PROCEDIMIENTO IDENTIFICADO
-      ↓
-SKILL (descripción + instrucciones + recursos)
-      ↓
-ACTIVACIÓN (el agente la carga cuando corresponde)
-      ↓
-EJECUCIÓN (guiada por reglas, contexto y spec)
-      ↓
-VERIFICACIÓN (con y sin skill)
-      ↓
-MEJORA
-```
-
 ## Anatomía de una skill
 
 ```text
