@@ -239,12 +239,6 @@ Llamar al proveedor
 Confirmar entrega
 ```
 
-###  Predice
-
-Si una tarea es `"Llamar a Juan, confirmar entrega"`, ¿qué problema habría si guardaras el texto a mano separándolo por comas?
-
-Piensa la respuesta antes de seguir.
-
 ###  Construye
 
 1. Importa `csv` al inicio del archivo.
@@ -267,7 +261,6 @@ with open(FILE_NAME, "w", newline="", encoding="utf-8") as file:
 1. Agrega tres tareas.
 2. Ejecuta `save_todos()`.
 3. Abre `todos.csv` con el editor.
-4. Compara el resultado con tu predicción.
 
 ###  Rómpelo
 
