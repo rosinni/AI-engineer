@@ -278,64 +278,77 @@ with open(FILE_NAME, "w", newline="", encoding="utf-8") as file:
 git commit -am "Paso 7: save_todos"
 ```
 
-## Paso 7: `load_todos()`, del cuaderno a la pizarra
+## Paso 7: `load_todos()`, del archivo a la memoria
 
-Leer `todos.csv` y reconstruir la lista en memoria.
+Hasta ahora aprendimos a guardar nuestras tareas en `todos.csv`. Pero ¿qué sucede cuando cerramos el programa y volvemos a abrirlo?
 
-### Trampa 1: el archivo no existe
+Necesitamos recuperar la información del archivo y reconstruir nuestra lista `todos`.
 
-La primera vez que alguien usa el programa, `todos.csv` todavía no existe. Python lanzará `FileNotFoundError`.
+### Concepto: leer un archivo CSV
 
-###  Provócala
+Para recuperar los datos utilizaremos `csv.DictReader(file)`.
 
-1. Borra `todos.csv`.
-2. Llama a una versión simple de `load_todos()`.
-3. Lee el error.
-4. Protege el código con:
+A diferencia de `csv.writer`, que escribe información, `DictReader` permite leer cada fila utilizando los encabezados del archivo.
 
-   ```python
-   try:
-       # abrir y leer el archivo
-       pass
-   except FileNotFoundError:
-       # avisar al usuario
-       pass
-   ```
+Por ejemplo, si nuestro CSV contiene:
 
-### Trampa 2: reasignar o modificar
-
-Compara estas dos versiones:
-
-```python
-# Versión A
-def limpiar_a():
-    todos = []
-
-# Versión B
-def limpiar_b():
-    todos.clear()
+```csv
+title
+Llamar al proveedor
+Confirmar entrega
+Revisar inventario
 ```
 
-###  Predice
+Podemos acceder al título de cada fila mediante:
 
-Si `todos` tenía tres tareas:
+```python
+row["title"]
+```
 
-- ¿Cuál de las dos versiones deja vacía la lista global?
-- Escribe tu respuesta y razónala.
-- Después compruébalo en la terminal.
+### Construye: leer las tareas
 
-> Una asignación dentro de una función crea una variable nueva y local. Un método como `.clear()` modifica el objeto que ya existe.
+Abre `FILE_NAME` en modo lectura (`"r"`), utilizando `newline=""` y `encoding="utf-8"`.
 
-###  Construye `load_todos()`
+Crea un lector con `csv.DictReader(file)`.
 
-- Intenta abrir `FILE_NAME` en modo lectura con `newline=""` y `encoding="utf-8"`.
-- Si no existe, avisa con un mensaje amable y termina sin tocar `todos`.
-- Lee las filas con `csv.DictReader(file)`.
-- Usa el encabezado `title` para acceder a cada valor.
-- Vacía `todos` con `.clear()` y vuelve a llenarla con los títulos leídos.
-- Muestra cuántas tareas se cargaron.
+Recorre las filas del archivo.
 
-###  Prueba: el ciclo completo
+Recupera el título de cada tarea utilizando `row["title"]`.
+
+Agrega cada título a la lista `todos` con `.append()`.
+
+### Una consideración importante: evitar duplicados
+
+¿Qué sucede si ejecutas `load_todos()` dos veces?
+
+Si simplemente agregamos las tareas, terminaremos duplicándolas en memoria.
+
+Antes de cargar los datos, necesitamos vaciar la lista existente utilizando:
+
+```python
+todos.clear()
+```
+
+¿Por qué usamos `.clear()` en lugar de `todos = []`?
+
+Porque queremos modificar la lista existente, no crear otra lista local dentro de la función.
+
+### Trampa: ¿qué pasa si el archivo no existe?
+
+La primera vez que alguien utiliza el programa, `todos.csv` todavía podría no existir.
+
+Si intentamos abrirlo, Python lanzará un error llamado `FileNotFoundError`.
+
+Necesitamos proteger la operación utilizando `try/except`:
+
+- `try`: contiene el código que intenta abrir y leer el archivo.
+- `except FileNotFoundError`: permite manejar el caso en que el archivo todavía no existe.
+
+Si esto sucede, muestra un mensaje informativo y permite que el programa continúe funcionando.
+
+> **Importante:** Si el archivo no existe, no debes vaciar la lista `todos`.
+
+### Prueba: el ciclo completo
 
 1. Agrega tres tareas.
 2. Ejecuta `save_todos()`.
@@ -345,13 +358,13 @@ Si `todos` tenía tres tareas:
 
 ¿Reaparecen tus tres tareas? 🎉
 
-###  Recupera
+### Recupera
 
 - ¿Qué modo de `open` usaste para guardar?
 - ¿Qué modo usaste para leer?
 - ¿Qué pasaba con el modo `"w"` si el archivo ya existía?
 
-###  Commit
+### Commit
 
 ```bash
 git commit -am "Paso 8: load_todos"
