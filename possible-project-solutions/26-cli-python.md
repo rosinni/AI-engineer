@@ -225,34 +225,7 @@ Sin mirar:
 git commit -am "Paso 5: delete_task"
 ```
 
-## Paso 6: pausa de recuperación
-
-Tu cerebro consolida lo aprendido cuando tiene que ir a buscarlo, no cuando lo relee.
-
-### Reto de 10 minutos
-
-1. Cierra tu archivo principal.
-2. Abre un archivo nuevo llamado `retos.py`.
-3. Sin mirar tu código original, reescribe:
-   - `add_one_task`
-   - `print_list`
-   - `delete_task`
-4. Compara con tu versión original.
-5. Marca con ✏️ lo que olvidaste.
-
-> Lo que olvidaste es exactamente lo que debes repasar mañana.
-
-### Semáforo intermedio
-
-¿Cambió algún color desde el Paso 0 en:
-
-- Listas y funciones
-- Archivos y CSV
-- Menús y entrada del usuario
-
-Cuando termines, elimina `retos.py` o muévelo a una carpeta `practica/`.
-
-## Paso 7: `save_todos()`, de la pizarra al cuaderno
+## Paso 6: `save_todos()`, de la pizarra al cuaderno
 
 Escribir las tareas en `todos.csv` para que sobrevivan al cierre del programa.
 
@@ -312,7 +285,7 @@ with open(FILE_NAME, "w", newline="", encoding="utf-8") as file:
 git commit -am "Paso 7: save_todos"
 ```
 
-## Paso 8: `load_todos()`, del cuaderno a la pizarra
+## Paso 7: `load_todos()`, del cuaderno a la pizarra
 
 Leer `todos.csv` y reconstruir la lista en memoria.
 
@@ -391,7 +364,7 @@ Si `todos` tenía tres tareas:
 git commit -am "Paso 8: load_todos"
 ```
 
-## Paso 9: el menú de la terminal
+## Paso 8: el menú de la terminal
 
 Permitir que cualquier persona use la herramienta sin tocar el código.
 
@@ -494,7 +467,7 @@ Preguntas:
 git commit -am "Paso 9: menú CLI"
 ```
 
-## Paso 10: prueba de integración
+## Paso 9: prueba de integración
 
 Ejecuta este recorrido completo, sin mirar el código, como si fueras un coordinador que nunca lo vio.
 
